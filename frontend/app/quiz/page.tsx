@@ -1,0 +1,28 @@
+"use client";
+import { useEffect, useState } from "react";
+import { BookOpenCheck, RotateCcw, CircleCheck, CircleX } from "lucide-react";
+import Shell from "@/components/Shell";
+import { api, Citation } from "@/lib/api";
+type Q={question:string;choices:string[]};
+type Quiz={quiz_id:string;questions:Q[];question_count:number};
+type Result={total_questions:number;correct_answers:number;incorrect_answers:number;score_percentage:number;topic_breakdown:{chapter:string;correct:number;total:number}[];question_results:{question:string;choices:string[];selected_index:number|null;correct_index:number;correct:boolean;explanation:string;citation:Citation;chapter:string}[]};
+export default function QuizPage(){
+ const [chapter,setChapter]=useState("");const [difficulty,setDifficulty]=useState("medium");const [count,setCount]=useState(10);
+ const [quiz,setQuiz]=useState<Quiz>();const [answers,setAnswers]=useState<(number|null)[]>([]);const [result,setResult]=useState<Result>();
+ const [busy,setBusy]=useState(false);const [error,setError]=useState("");
+ useEffect(()=>{const sync=()=>setChapter(localStorage.getItem("phak.selectedChapter")||"");sync();window.addEventListener("phak-chapter-change",sync);return()=>window.removeEventListener("phak-chapter-change",sync);},[]);
+ async function start(){setBusy(true);setError("");setQuiz(undefined);setResult(undefined);try{const q=await api<Quiz>("/api/quiz/start",{method:"POST",body:JSON.stringify({chapter,difficulty,number_of_questions:count})});setQuiz(q);setAnswers(Array(q.questions.length).fill(null));}catch(e){setError(e instanceof Error?e.message:"Could not create quiz.");}finally{setBusy(false);}}
+ async function retake(){if(!quiz)return;setBusy(true);setError("");try{const q=await api<Quiz>("/api/quiz/"+quiz.quiz_id+"/retake",{method:"POST"});setQuiz(q);setAnswers(Array(q.questions.length).fill(null));setResult(undefined);}catch(e){setError(e instanceof Error?e.message:"Could not retake quiz.");}finally{setBusy(false);}}
+ async function submit(){if(!quiz)return;setBusy(true);setError("");try{const r=await api<Result>("/api/quiz/"+quiz.quiz_id+"/submit",{method:"POST",body:JSON.stringify({answers})});setResult(r);}catch(e){setError(e instanceof Error?e.message:"Could not submit answers.");}finally{setBusy(false);}}
+ return <Shell><div className="content"><div className="eyebrow">PRACTICE FROM THE HANDBOOK</div><h1>Quiz / Test</h1><p className="sub">AI-generated practice material from your selected chapter. Not official FAA exam questions.</p>
+ {!chapter&&<div className="card" style={{marginTop:18}}>Select a chapter in the header before building a quiz.</div>}
+ {!quiz&&chapter&&<><div className="section-head"><h3>Chapter {chapter}</h3><span>Quiz scope</span></div><div className="grid form-grid"><div className="card field"><label>DIFFICULTY</label><select value={difficulty} onChange={e=>setDifficulty(e.target.value)}><option value="easy">Easy</option><option value="medium">Medium</option><option value="difficult">Difficult</option></select></div><div className="card field"><label>QUESTION COUNT</label><select value={count} onChange={e=>setCount(Number(e.target.value))}>{[5,10,20,50].map(n=><option key={n}>{n}</option>)}</select></div></div><button className="btn btn-primary" onClick={start} disabled={busy}><BookOpenCheck size={15}/>{busy?"Building your quiz…":"Start quiz"}</button></>}
+ {error&&<div className="card" style={{marginTop:16,color:"#b34c46",fontSize:13}}>{error}</div>}
+ {quiz&&<><div className="section-head"><h3>{result?"Quiz review":"Questions"}</h3><span>{result?result.correct_answers+" of "+result.total_questions+" correct":answers.filter(a=>a!==null).length+" of "+quiz.questions.length+" answered"}</span></div>
+ {!result&&quiz.questions.map((q,i)=><div className="panel question" key={i}><div className="q-meta">QUESTION {i+1} / {quiz.questions.length}</div><h4>{q.question}</h4>{q.choices.map((choice,j)=><label className={"choice "+(answers[i]===j?"selected":"")} key={j}><input type="radio" name={"q"+i} checked={answers[i]===j} onChange={()=>setAnswers(a=>a.map((v,k)=>k===i?j:v))}/>{choice}</label>)}</div>)}
+ {result&&<><div className="card" style={{margin:"15px 0 20px",display:"flex",alignItems:"center",gap:18}}><strong style={{fontSize:38}}>{result.score_percentage}%</strong><div><b>{result.correct_answers} correct · {result.incorrect_answers} incorrect</b><div className="muted">Review the explanations and source passages below.</div></div></div>
+ {result.question_results.map((q,i)=><div className="panel question" key={i}><div className={"q-meta "+(q.correct?"result-good":"result-bad")}>{q.correct?<CircleCheck size={13}/>:<CircleX size={13}/>} QUESTION {i+1} · {q.chapter||"PHAK"}</div><h4>{q.question}</h4>{q.choices.map((c,j)=><div className={"choice "+(j===q.correct_index?"selected":"")} key={j}><span>{j===q.correct_index?"✓":q.selected_index===j?"×":"○"}</span>{c}</div>)}<p className="sub" style={{marginTop:12}}>{q.explanation}</p><details className="citation"><summary>{q.citation.document} · {q.citation.chapter}{q.citation.section?" · "+q.citation.section:""}{q.citation.printed_page?" · p. "+q.citation.printed_page:""}</summary><div className="excerpt">{q.citation.excerpt}</div></details></div>)}
+ </>}
+ <div className="welcome-actions" style={{marginTop:18}}>{!result&&<button className="btn btn-primary" disabled={busy||answers.every(a=>a===null)} onClick={submit}>{busy?"Submitting…":"Submit quiz"}</button>}{result&&<button className="btn btn-outline" onClick={retake} disabled={busy}><RotateCcw size={14}/>Retake same quiz</button>}<button className="btn btn-outline" onClick={start} disabled={busy}><BookOpenCheck size={14}/>New quiz</button></div></>}
+ </div></Shell>;
+}
